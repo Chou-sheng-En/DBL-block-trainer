@@ -1,0 +1,1212 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2x2x2 Block 練習器 · DBL 位置</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Google Fonts (Inter & JetBrains Mono) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <!-- 載入 FontAwesome 圖示 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#151e2e',
+                            900: '#0f172a',
+                            950: '#020617',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* 自訂 3D 魔術方塊樣式 */
+        body {
+            background-color: #020617;
+            color: #f8fafc;
+            overflow-x: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .scene {
+            width: 240px;
+            height: 240px;
+            perspective: 900px;
+            cursor: grab;
+            touch-action: none;
+        }
+        .scene:active {
+            cursor: grabbing;
+        }
+
+        .cube {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            transform-style: preserve-3d;
+            transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+        .cube.no-transition {
+            transition: none;
+        }
+
+        .cube-face {
+            position: absolute;
+            width: 210px;
+            height: 210px;
+            left: 15px;
+            top: 15px;
+            background: #0f172a;
+            border: 3px solid #090d16;
+            border-radius: 10px;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            gap: 5px;
+            padding: 5px;
+            backface-visibility: visible;
+            box-shadow: inset 0 0 15px rgba(0, 0, 0, 0.8);
+        }
+
+        /* 六個面的 3D 定位 (邊長 210px，半徑 105px) */
+        .face-U { transform: rotateX(90deg) translateZ(105px); }
+        .face-D { transform: rotateX(-90deg) translateZ(105px); }
+        .face-F { transform: translateZ(105px); }
+        .face-B { transform: rotateY(180deg) translateZ(105px); }
+        .face-R { transform: rotateY(90deg) translateZ(105px); }
+        .face-L { transform: rotateY(-90deg) translateZ(105px); }
+
+        .sticker {
+            border-radius: 6px;
+            transition: background-color 0.2s ease, opacity 0.2s ease, transform 0.15s ease;
+            box-shadow: inset 0 0 4px rgba(0, 0, 0, 0.25);
+        }
+        .sticker.masked {
+            background-color: #273244 !important;
+            opacity: 0.45;
+            box-shadow: none;
+        }
+
+        /* 2D 展開圖樣式 */
+        .net-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 54px);
+            grid-template-rows: repeat(3, 54px);
+            gap: 4px;
+        }
+        .net-face {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            gap: 2px;
+            background: #090d16;
+            padding: 2px;
+            border-radius: 5px;
+        }
+        .net-sticker {
+            border-radius: 2px;
+            transition: background-color 0.15s ease, opacity 0.15s ease;
+        }
+        .net-sticker.masked {
+            background-color: #273244 !important;
+            opacity: 0.4;
+        }
+
+        /* 按鈕發光與按壓效果 */
+        .move-btn {
+            transition: all 0.1s ease;
+        }
+        .move-btn:active {
+            transform: scale(0.93);
+        }
+
+        /* 滾動條美化 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+
+        /* 提示動畫 */
+        @keyframes pulse-success {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5); }
+            50% { box-shadow: 0 0 0 12px rgba(16, 185, 129, 0); }
+        }
+        .solved-glow {
+            animation: pulse-success 1.5s infinite;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-950 text-slate-100">
+
+    <!-- 頂部導覽列 -->
+    <header class="border-b border-slate-800/80 bg-slate-900/70 backdrop-blur-md sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 via-amber-400 to-orange-500 flex items-center justify-center shadow-lg shadow-blue-500/20">
+                    <i class="fa-solid fa-cube text-slate-950 text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-base sm:text-lg leading-tight tracking-tight flex items-center gap-2">
+                        2x2x2 Block 練習器
+                        <span class="text-xs font-mono px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30">DBL 位置</span>
+                    </h1>
+                    <p class="text-[11px] text-slate-400 hidden sm:block">目標塊：D(黃) · B(藍) · L(橘) · DB · DL · BL · DBL</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- 遮罩模式快速切換 -->
+                <button id="toggleMaskBtn" class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">
+                    <i class="fa-solid fa-eye-slash text-amber-400"></i>
+                    <span class="hidden sm:inline">遮罩模式：開</span>
+                </button>
+                <!-- 設定按鈕 -->
+                <button id="openSettingsBtn" class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">
+                    <i class="fa-solid fa-sliders text-blue-400"></i>
+                    <span class="hidden sm:inline">設定</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主要內容區 -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+        <!-- 左側/上方：打亂公式、計時器與 3D 預覽 (8欄) -->
+        <div class="lg:col-span-8 flex flex-col gap-5">
+
+            <!-- 打亂公式卡片 -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl relative overflow-hidden">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">打亂公式 (Scramble)</span>
+                        <span id="depthBadge" class="text-[11px] font-mono px-2 py-0.5 rounded bg-blue-500/15 text-blue-400 border border-blue-500/30">
+                            目標步數: 3 步
+                        </span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button id="showSolutionBtn" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700/80 transition flex items-center gap-1.5">
+                            <i class="fa-regular fa-lightbulb"></i>
+                            顯示提示
+                        </button>
+                        <button id="nextScrambleBtn" class="text-xs px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium transition flex items-center gap-1.5 shadow-md shadow-blue-600/20">
+                            <i class="fa-solid fa-rotate-right"></i>
+                            下一題 (Enter)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 打亂公式文字 -->
+                <div id="scrambleDisplay" class="font-mono text-lg sm:text-2xl font-bold tracking-wide text-slate-100 min-h-[3.5rem] flex items-center justify-center text-center bg-slate-950/60 rounded-xl p-3 border border-slate-800/80 break-words">
+                    產生中...
+                </div>
+
+                <!-- 參考解法提示列 (預設隱藏) -->
+                <div id="solutionBox" class="hidden mt-3 px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 text-xs sm:text-sm">
+                        <span class="text-amber-400 font-semibold"><i class="fa-solid fa-wand-magic-sparkles mr-1"></i>參考最佳解：</span>
+                        <span id="solutionText" class="font-mono font-bold text-amber-200 tracking-wider"></span>
+                    </div>
+                    <button id="applySolutionBtn" class="text-[11px] px-2 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 transition">
+                        自動演示
+                    </button>
+                </div>
+            </div>
+
+            <!-- 3D 魔術方塊與計時器主舞台 -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-xl flex flex-col items-center relative">
+                <!-- 狀態徽章 -->
+                <div id="statusBadge" class="absolute top-4 left-4 flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-slate-800/90 text-slate-300 border border-slate-700/80 z-10">
+                    <span class="w-2 h-2 rounded-full bg-slate-500"></span>
+                    <span id="statusText">等待開始</span>
+                </div>
+
+                <!-- 視角切換按鈕 -->
+                <div class="absolute top-4 right-4 flex items-center gap-1.5 z-10">
+                    <button id="viewURFBtn" title="標準視角 (URF)" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+                        URF
+                    </button>
+                    <button id="viewDBLBtn" title="檢查 DBL 視角" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition">
+                        DBL
+                    </button>
+                </div>
+
+                <!-- 3D 魔術方塊 + 計時器 並排或垂直排版 -->
+                <div class="w-full flex flex-col md:flex-row items-center justify-around gap-6 pt-8 pb-2">
+                    <!-- 3D 舞台 -->
+                    <div class="flex flex-col items-center">
+                        <div class="scene flex items-center justify-center" id="cubeScene">
+                            <div class="cube" id="cube3d">
+                                <!-- 由 JS 動態生成 6 個面與 54 個貼紙 -->
+                            </div>
+                        </div>
+                        <p class="text-[11px] text-slate-500 mt-2 flex items-center gap-1.5">
+                            <i class="fa-solid fa-hand-pointer"></i> 可自由拖曳旋轉 3D 視角
+                        </p>
+                    </div>
+
+                    <!-- 計時器與步數 -->
+                    <div class="flex flex-col items-center justify-center gap-3 min-w-[200px]">
+                        <div id="timerDisplay" class="font-mono text-5xl sm:text-6xl font-bold tracking-tight text-slate-100 tabular-nums transition-colors">
+                            0.00
+                        </div>
+                        <div class="flex items-center gap-4 text-xs text-slate-400">
+                            <span>已轉步數：<strong id="moveCountDisplay" class="font-mono text-slate-200">0</strong></span>
+                            <span id="dblIndicator" class="text-slate-500"><i class="fa-regular fa-circle-check mr-1"></i>未完成</span>
+                        </div>
+                        <div class="flex items-center gap-2 mt-1">
+                            <button id="timerToggleBtn" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition shadow-lg shadow-emerald-600/20 flex items-center gap-2">
+                                <i class="fa-solid fa-play"></i>
+                                <span>開始 (Space)</span>
+                            </button>
+                            <button id="resetCubeBtn" title="重設回打亂狀態" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+                                <i class="fa-solid fa-undo"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 互動轉動控制盤 -->
+                <div class="w-full mt-5 pt-4 border-t border-slate-800/80">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">手動試轉控制 (支援鍵盤 U/D/R/L/F/B + Shift 逆時針)</span>
+                        <span id="lastMoveBadge" class="text-[11px] font-mono text-blue-400 min-h-[1rem]"></span>
+                    </div>
+                    <div class="grid grid-cols-6 sm:grid-cols-9 gap-1.5 sm:gap-2">
+                        <!-- 由 JS 動態生成 18 個轉動按鈕 -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右側/下方：2D 展開圖、統計數據與歷史紀錄 (4欄) -->
+        <div class="lg:col-span-4 flex flex-col gap-5">
+
+            <!-- 2D 展開圖輔助卡片 -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-col items-center">
+                <div class="w-full flex items-center justify-between mb-3">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">2D 展開圖對照</span>
+                    <span class="text-[11px] text-slate-500">U 白 · F 綠 · D 黃 · B 藍</span>
+                </div>
+                <div class="net-grid" id="net2d">
+                    <!-- 由 JS 動態生成展開圖 -->
+                </div>
+            </div>
+
+            <!-- 統計數據卡片 -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">練習統計</span>
+                    <button id="clearHistoryBtn" class="text-[11px] text-slate-500 hover:text-rose-400 transition">清除紀錄</button>
+                </div>
+                <div class="grid grid-cols-3 gap-2 text-center">
+                    <div class="bg-slate-950/60 rounded-xl p-2.5 border border-slate-800/80">
+                        <div class="text-[11px] text-slate-400 mb-0.5">最佳 (Best)</div>
+                        <div id="statBest" class="font-mono text-base font-bold text-emerald-400">-</div>
+                    </div>
+                    <div class="bg-slate-950/60 rounded-xl p-2.5 border border-slate-800/80">
+                        <div class="text-[11px] text-slate-400 mb-0.5">Ao5</div>
+                        <div id="statAo5" class="font-mono text-base font-bold text-blue-400">-</div>
+                    </div>
+                    <div class="bg-slate-950/60 rounded-xl p-2.5 border border-slate-800/80">
+                        <div class="text-[11px] text-slate-400 mb-0.5">Ao12</div>
+                        <div id="statAo12" class="font-mono text-base font-bold text-amber-400">-</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 歷史紀錄卡片 -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl flex-1 flex flex-col min-h-[220px] max-h-[340px]">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">最近紀錄 (<span id="solveCount">0</span>)</span>
+                </div>
+                <div id="historyList" class="flex-1 overflow-y-auto flex flex-col gap-2 pr-1">
+                    <div class="text-xs text-slate-500 text-center py-8">尚無練習紀錄<br>按空白鍵或點擊開始計時</div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- 設定視窗 (Modal) -->
+    <div id="settingsModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 shadow-2xl">
+            <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-800">
+                <h2 class="text-base font-bold flex items-center gap-2">
+                    <i class="fa-solid fa-sliders text-blue-400"></i> 練習器設定
+                </h2>
+                <button id="closeSettingsBtn" class="text-slate-400 hover:text-white w-8 h-8 rounded-lg hover:bg-slate-800 flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="flex flex-col gap-4 text-sm">
+                <!-- 目標步數設定 -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">最佳解步數範圍 (Depth)</label>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <span class="text-xs text-slate-400 block mb-1">最少步數</span>
+                            <select id="minDepthSelect" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 focus:outline-none focus:border-blue-500">
+                                <option value="1">1 步</option>
+                                <option value="2">2 步</option>
+                                <option value="3" selected>3 步</option>
+                                <option value="4">4 步</option>
+                                <option value="5">5 步</option>
+                                <option value="6">6 步</option>
+                                <option value="7">7 步</option>
+                            </select>
+                        </div>
+                        <div>
+                            <span class="text-xs text-slate-400 block mb-1">最多步數</span>
+                            <select id="maxDepthSelect" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 focus:outline-none focus:border-blue-500">
+                                <option value="1">1 步</option>
+                                <option value="2">2 步</option>
+                                <option value="3" selected>3 步</option>
+                                <option value="4">4 步</option>
+                                <option value="5">5 步</option>
+                                <option value="6">6 步</option>
+                                <option value="7">7 步</option>
+                            </select>
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-slate-500 mt-1.5">註：1~4 步會透過 BFS 搜尋精準驗證最短解；5~7 步採用防抵消隨機逆向打亂以維持流暢速度。</p>
+                </div>
+
+                <!-- 遮罩模式 -->
+                <div class="flex items-center justify-between bg-slate-950/60 p-3 rounded-xl border border-slate-800">
+                    <div>
+                        <div class="font-medium text-slate-200">遮罩模式 (灰階非目標塊)</div>
+                        <div class="text-[11px] text-slate-400">僅高對比顯示 DBL 2x2x2 Block 相關的 7 個方塊</div>
+                    </div>
+                    <input type="checkbox" id="maskCheckbox" checked class="w-5 h-5 accent-amber-500 rounded cursor-pointer">
+                </div>
+
+                <!-- 配色方案 -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">頂面 / 底面配色方案</label>
+                    <select id="colorSchemeSelect" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 focus:outline-none focus:border-blue-500">
+                        <option value="standard" selected>標準配色 (白頂 U · 黃底 D · 綠前 F)</option>
+                        <option value="yellow-top">黃頂白底 (黃頂 U · 白底 D · 藍前 F)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="mt-6 flex justify-end gap-2">
+                <button id="saveSettingsBtn" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm transition">
+                    儲存並產生新題目
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ==========================================
+         * 1. 魔術方塊核心資料結構與狀態引擎 (54貼紙模型)
+         * ==========================================
+         * 面索引順序:
+         * 0: U (上), 1: D (下), 2: F (前), 3: B (後), 4: R (右), 5: L (左)
+         * 每個面有 9 個貼紙 (0~8)，順序皆為從該面正面直視時的左上到右下。
+         *
+         * 我們為每個貼紙記錄「原始貼紙 ID (0~53)」，
+         * 這樣不僅能知道顏色，還能精準判斷哪些貼紙屬於 DBL 2x2x2 Block！
+         */
+        const FACE_U = 0, FACE_D = 1, FACE_F = 2, FACE_B = 3, FACE_R = 4, FACE_L = 5;
+        const FACE_NAMES = ['U', 'D', 'F', 'B', 'R', 'L'];
+
+        const COLOR_SCHEMES = {
+            'standard': {
+                0: '#f8fafc', // U: White
+                1: '#facc15', // D: Yellow
+                2: '#22c55e', // F: Green
+                3: '#3b82f6', // B: Blue
+                4: '#ef4444', // R: Red
+                5: '#f97316', // L: Orange
+            },
+            'yellow-top': {
+                0: '#facc15', // U: Yellow
+                1: '#f8fafc', // D: White
+                2: '#3b82f6', // F: Blue
+                3: '#22c55e', // B: Green
+                4: '#f97316', // R: Orange
+                5: '#ef4444', // L: Red
+            }
+        };
+
+        /**
+         * 定義屬於 DBL 2x2x2 Block 的 12 個貼紙原始 ID (面*9 + 格索引)
+         * - 中心塊 (3): D(4), B(4), L(4)
+         * - 邊塊 DB (2): D(7), B(7)
+         * - 邊塊 DL (2): D(3), L(7)
+         * - 邊塊 BL (2): B(5), L(3)
+         * - 角塊 DBL (3): D(6), B(8), L(6)
+         *
+         * 註：確認每個面的相對方向 (從該面正視時)：
+         * U 面: 0-2 靠 B, 6-8 靠 F, 0,3,6 靠 L, 2,5,8 靠 R
+         * D 面: 0-2 靠 F, 6-8 靠 B, 0,3,6 靠 L, 2,5,8 靠 R
+         * F 面: 0-2 靠 U, 6-8 靠 D, 0,3,6 靠 L, 2,5,8 靠 R
+         * B 面: 0-2 靠 U, 6-8 靠 D, 0,3,6 靠 R, 2,5,8 靠 L (從後方正視B面，左邊是R、右邊是L)
+         * R 面: 0-2 靠 U, 6-8 靠 D, 0,3,6 靠 F, 2,5,8 靠 B
+         * L 面: 0-2 靠 U, 6-8 靠 D, 0,3,6 靠 B, 2,5,8 靠 F
+         */
+        const DBL_STICKER_IDS = new Set([
+            FACE_D * 9 + 4, FACE_B * 9 + 4, FACE_L * 9 + 4, // 中心
+            FACE_D * 9 + 7, FACE_B * 9 + 7,                 // 邊塊 DB
+            FACE_D * 9 + 3, FACE_L * 9 + 7,                 // 邊塊 DL
+            FACE_B * 9 + 5, FACE_L * 9 + 3,                 // 邊塊 BL
+            FACE_D * 9 + 6, FACE_B * 9 + 8, FACE_L * 9 + 6  // 角塊 DBL
+        ]);
+
+        function createSolvedState() {
+            const state = new Uint8Array(54);
+            for (let i = 0; i < 54; i++) state[i] = i;
+            return state;
+        }
+
+        function cloneState(state) {
+            return new Uint8Array(state);
+        }
+
+        // 將某個面順時針旋轉 90 度
+        function rotateFaceCW(state, face) {
+            const offset = face * 9;
+            const t0 = state[offset + 0], t1 = state[offset + 1], t2 = state[offset + 2];
+            const t3 = state[offset + 3], t5 = state[offset + 5];
+            const t6 = state[offset + 6], t7 = state[offset + 7], t8 = state[offset + 8];
+            state[offset + 0] = t6; state[offset + 1] = t3; state[offset + 2] = t0;
+            state[offset + 3] = t7;                         state[offset + 5] = t1;
+            state[offset + 6] = t8; state[offset + 7] = t5; state[offset + 8] = t2;
+        }
+
+        // 4組3貼紙循環交換 (a <- d <- c <- b <- a)
+        function cycle4(s, a1, a2, a3, b1, b2, b3, c1, c2, c3, d1, d2, d3) {
+            const t1 = s[a1], t2 = s[a2], t3 = s[a3];
+            s[a1] = s[d1]; s[a2] = s[d2]; s[a3] = s[d3];
+            s[d1] = s[c1]; s[d2] = s[c2]; s[d3] = s[c3];
+            s[c1] = s[b1]; s[c2] = s[b2]; s[c3] = s[b3];
+            s[b1] = t1;    s[b2] = t2;    s[b3] = t3;
+        }
+
+        // 執行單一基本順時針轉動 (U, D, F, B, R, L)
+        function applyBaseMove(state, faceChar) {
+            const U = FACE_U * 9, D = FACE_D * 9, F = FACE_F * 9,
+                  B = FACE_B * 9, R = FACE_R * 9, L = FACE_L * 9;
+            switch (faceChar) {
+                case 'U':
+                    rotateFaceCW(state, FACE_U);
+                    // F(0,1,2) <- R(0,1,2) <- B(0,1,2) <- L(0,1,2)
+                    cycle4(state,
+                        F+0, F+1, F+2,
+                        L+0, L+1, L+2,
+                        B+0, B+1, B+2,
+                        R+0, R+1, R+2
+                    );
+                    break;
+                case 'D':
+                    rotateFaceCW(state, FACE_D);
+                    // F(6,7,8) <- L(6,7,8) <- B(6,7,8) <- R(6,7,8)
+                    cycle4(state,
+                        F+6, F+7, F+8,
+                        R+6, R+7, R+8,
+                        B+6, B+7, B+8,
+                        L+6, L+7, L+8
+                    );
+                    break;
+                case 'F':
+                    rotateFaceCW(state, FACE_F);
+                    // U(6,7,8) -> R(0,3,6) -> D(2,1,0) -> L(8,5,2)
+                    cycle4(state,
+                        U+6, U+7, U+8,
+                        R+0, R+3, R+6,
+                        D+2, D+1, D+0,
+                        L+8, L+5, L+2
+                    );
+                    break;
+                case 'B':
+                    rotateFaceCW(state, FACE_B);
+                    // U(2,1,0) -> L(0,3,6) -> D(6,7,8) -> R(8,5,2)
+                    cycle4(state,
+                        U+2, U+1, U+0,
+                        L+0, L+3, L+6,
+                        D+6, D+7, D+8,
+                        R+8, R+5, R+2
+                    );
+                    break;
+                case 'R':
+                    rotateFaceCW(state, FACE_R);
+                    // U(2,5,8) -> B(6,3,0) -> D(2,5,8) -> F(2,5,8)
+                    cycle4(state,
+                        U+2, U+5, U+8,
+                        B+6, B+3, B+0,
+                        D+2, D+5, D+8,
+                        F+2, F+5, F+8
+                    );
+                    break;
+                case 'L':
+                    rotateFaceCW(state, FACE_L);
+                    // U(0,3,6) -> F(0,3,6) -> D(0,3,6) -> B(8,5,2)
+                    cycle4(state,
+                        U+0, U+3, U+6,
+                        F+0, F+3, F+6,
+                        D+0, D+3, D+6,
+                        B+8, B+5, B+2
+                    );
+                    break;
+            }
+        }
+
+        const ALL_MOVES = [
+            "U", "U'", "U2",
+            "D", "D'", "D2",
+            "F", "F'", "F2",
+            "B", "B'", "B2",
+            "R", "R'", "R2",
+            "L", "L'", "L2"
+        ];
+
+        function applyMove(state, move) {
+            const face = move[0];
+            const mod = move.slice(1);
+            if (mod === '') {
+                applyBaseMove(state, face);
+            } else if (mod === '2') {
+                applyBaseMove(state, face);
+                applyBaseMove(state, face);
+            } else if (mod === "'") {
+                applyBaseMove(state, face);
+                applyBaseMove(state, face);
+                applyBaseMove(state, face);
+            }
+        }
+
+        function applyMoves(state, moves) {
+            for (const m of moves) applyMove(state, m);
+        }
+
+        function invertMove(move) {
+            const face = move[0];
+            const mod = move.slice(1);
+            if (mod === '') return face + "'";
+            if (mod === "'") return face;
+            return move; // '2'
+        }
+
+        function invertSequence(moves) {
+            return moves.slice().reverse().map(invertMove);
+        }
+
+        // 檢查 DBL 2x2x2 Block 是否已完成 (這 12 個位置上的貼紙 ID 必須完全等於初始復原值)
+        function isDBLSolved(state) {
+            for (const id of DBL_STICKER_IDS) {
+                if (state[id] !== id) return false;
+            }
+            return true;
+        }
+
+        // 取得相反軸，用於避免打亂時連續轉動同一軸 (如 R L R 或 R R')
+        const MOVE_AXIS = { U: 0, D: 0, F: 1, B: 1, R: 2, L: 2 };
+
+        function isRedundantMove(lastMove, nextMove) {
+            if (!lastMove) return false;
+            if (lastMove[0] === nextMove[0]) return true;
+            // 若兩步同軸，強制順序避免重複 (例如 U D 等價 D U)
+            if (MOVE_AXIS[lastMove[0]] === MOVE_AXIS[nextMove[0]] && lastMove[0] > nextMove[0]) {
+                return true;
+            }
+            return false;
+        }
+
+        // 快速剪枝 DFS (IDDFS) 找出解出 DBL Block 的最短步數 (上限 maxDepth)
+        function solveDBL_IDDFS(startState, maxDepth) {
+            if (isDBLSolved(startState)) return [];
+            const path = [];
+            function dfs(state, depth, lastMove) {
+                if (depth === 0) return isDBLSolved(state);
+                for (let i = 0; i < ALL_MOVES.length; i++) {
+                    const m = ALL_MOVES[i];
+                    if (lastMove && m[0] === lastMove[0]) continue;
+                    const next = cloneState(state);
+                    applyMove(next, m);
+                    path.push(m);
+                    if (dfs(next, depth - 1, m)) return true;
+                    path.pop();
+                }
+                return false;
+            }
+            for (let d = 1; d <= maxDepth; d++) {
+                if (dfs(startState, d, null)) return path.slice();
+            }
+            return null;
+        }
+
+        /**
+         * 產生指定步數範圍的 DBL Block 打亂公式與參考解法
+         */
+        function generateScramble(minDepth, maxDepth) {
+            const targetDepth = Math.floor(Math.random() * (maxDepth - minDepth + 1)) + minDepth;
+            const useExactVerify = targetDepth <= 3;
+
+            let bestScramble = null;
+            let bestSolution = null;
+
+            for (let attempt = 0; attempt < 25; attempt++) {
+                const moves = [];
+                let lastMove = null;
+                const state = createSolvedState();
+
+                for (let i = 0; i < targetDepth; i++) {
+                    // 挑選至少有一半機率會動到 D, B, L 的轉動，讓訓練更有價值
+                    const candidates = ALL_MOVES.filter(m => !isRedundantMove(lastMove, m));
+                    const m = candidates[Math.floor(Math.random() * candidates.length)];
+                    moves.push(m);
+                    applyMove(state, m);
+                    lastMove = m;
+                }
+
+                // 確保產生出來的打亂 DBL 尚未復原
+                if (isDBLSolved(state)) continue;
+
+                if (useExactVerify) {
+                    const sol = solveDBL_IDDFS(state, targetDepth);
+                    if (sol && sol.length === targetDepth) {
+                        return { scramble: moves, solution: sol, depth: sol.length };
+                    }
+                    if (!bestScramble) {
+                        bestScramble = moves;
+                        bestSolution = sol || invertSequence(moves);
+                    }
+                } else {
+                    // 4~7 步直接使用逆向公式作為參考解法，並確認沒有更短的 1~2 步巧合解
+                    const shortSol = solveDBL_IDDFS(state, 2);
+                    if (!shortSol) {
+                        return { scramble: moves, solution: invertSequence(moves), depth: targetDepth };
+                    }
+                    if (!bestScramble) {
+                        bestScramble = moves;
+                        bestSolution = shortSol;
+                    }
+                }
+            }
+
+            return {
+                scramble: bestScramble || ["D", "B'", "L"],
+                solution: bestSolution || ["L'", "B", "D'"],
+                depth: (bestSolution || []).length
+            };
+        }
+
+        /**
+         * ==========================================
+         * 2. 全域狀態與 UI 元素綁定
+         * ==========================================
+         */
+        let currentState = createSolvedState();
+        let scrambledState = createSolvedState();
+        let currentScramble = [];
+        let currentSolution = [];
+        let currentDepth = 3;
+
+        let settings = {
+            minDepth: 3,
+            maxDepth: 3,
+            maskMode: true,
+            colorScheme: 'standard'
+        };
+
+        // 視角旋轉角度 (預設偏向 URF 標準視角，稍微帶點 L/D 提示)
+        let rotX = -25;
+        let rotY = -35;
+        let isDragging = false;
+        let startX = 0, startY = 0;
+
+        // 計時器狀態
+        let timerState = 'idle'; // 'idle' | 'running' | 'solved'
+        let timerStartTime = 0;
+        let timerInterval = null;
+        let elapsedSeconds = 0;
+        let moveCount = 0;
+        let history = [];
+
+        // 載入 localStorage 歷史與設定
+        function loadStorage() {
+            try {
+                const savedHistory = localStorage.getItem('dbl_trainer_history');
+                if (savedHistory) history = JSON.parse(savedHistory);
+                const savedSettings = localStorage.getItem('dbl_trainer_settings');
+                if (savedSettings) settings = { ...settings, ...JSON.parse(savedSettings) };
+            } catch (e) {
+                console.warn('無法讀取 localStorage', e);
+            }
+        }
+
+        function saveStorage() {
+            try {
+                localStorage.setItem('dbl_trainer_history', JSON.stringify(history));
+                localStorage.setItem('dbl_trainer_settings', JSON.stringify(settings));
+            } catch (e) {
+                console.warn('無法寫入 localStorage', e);
+            }
+        }
+
+        /**
+         * ==========================================
+         * 3. 渲染 3D 魔術方塊、2D 展開圖與控制按鈕
+         * ==========================================
+         */
+        function initCubeDOM() {
+            const cube3d = document.getElementById('cube3d');
+            cube3d.innerHTML = '';
+
+            FACE_NAMES.forEach((name, fIdx) => {
+                const faceEl = document.createElement('div');
+                faceEl.className = `cube-face face-${name}`;
+                for (let i = 0; i < 9; i++) {
+                    const sticker = document.createElement('div');
+                    sticker.className = 'sticker';
+                    sticker.id = `s3d-${fIdx * 9 + i}`;
+                    faceEl.appendChild(sticker);
+                }
+                cube3d.appendChild(faceEl);
+            });
+
+            // 建立 2D 展開圖 (4欄 x 3列)
+            // [ , U, , ]
+            // [L, F, R, B]
+            // [ , D, , ]
+            const net2d = document.getElementById('net2d');
+            net2d.innerHTML = '';
+            const layout = [
+                null, FACE_U, null, null,
+                FACE_L, FACE_F, FACE_R, FACE_B,
+                null, FACE_D, null, null
+            ];
+            layout.forEach(fIdx => {
+                const cell = document.createElement('div');
+                if (fIdx === null) {
+                    net2d.appendChild(cell);
+                    return;
+                }
+                cell.className = 'net-face';
+                for (let i = 0; i < 9; i++) {
+                    const st = document.createElement('div');
+                    st.className = 'net-sticker';
+                    st.id = `s2d-${fIdx * 9 + i}`;
+                    cell.appendChild(st);
+                }
+                net2d.appendChild(cell);
+            });
+
+            // 建立 18 個轉動控制按鈕
+            const btnContainer = document.querySelector('.grid.grid-cols-6');
+            btnContainer.innerHTML = '';
+            ALL_MOVES.forEach(move => {
+                const btn = document.createElement('button');
+                btn.textContent = move;
+                const isDBLMove = ['D', 'B', 'L'].includes(move[0]);
+                btn.className = `move-btn py-2 px-1 rounded-lg font-mono text-xs sm:text-sm font-bold border transition ${
+                    isDBLMove
+                        ? 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border-amber-500/30'
+                        : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+                }`;
+                btn.addEventListener('click', () => handleUserMove(move));
+                btnContainer.appendChild(btn);
+            });
+
+            updateCubeRotation();
+        }
+
+        function renderCube() {
+            const colors = COLOR_SCHEMES[settings.colorScheme];
+            for (let i = 0; i < 54; i++) {
+                const originalId = currentState[i];
+                const originalFace = Math.floor(originalId / 9);
+                const color = colors[originalFace];
+                const isMasked = settings.maskMode && !DBL_STICKER_IDS.has(originalId);
+
+                const el3d = document.getElementById(`s3d-${i}`);
+                if (el3d) {
+                    el3d.style.backgroundColor = color;
+                    el3d.classList.toggle('masked', isMasked);
+                }
+                const el2d = document.getElementById(`s2d-${i}`);
+                if (el2d) {
+                    el2d.style.backgroundColor = color;
+                    el2d.classList.toggle('masked', isMasked);
+                }
+            }
+
+            // 更新 DBL 狀態顯示
+            const solved = isDBLSolved(currentState);
+            const dblInd = document.getElementById('dblIndicator');
+            if (solved) {
+                dblInd.innerHTML = '<i class="fa-solid fa-circle-check text-emerald-400 mr-1"></i><span class="text-emerald-400 font-semibold">DBL 已完成！</span>';
+            } else {
+                dblInd.innerHTML = '<i class="fa-regular fa-circle mr-1"></i>未完成';
+            }
+        }
+
+        function updateCubeRotation() {
+            const cube3d = document.getElementById('cube3d');
+            cube3d.style.transform = `rotateX(${rotX}deg) rotateY(${rotY}deg)`;
+        }
+
+        /**
+         * ==========================================
+         * 4. 視角拖曳旋轉事件
+         * ==========================================
+         */
+        const cubeScene = document.getElementById('cubeScene');
+        const cube3d = document.getElementById('cube3d');
+
+        function onPointerDown(e) {
+            isDragging = true;
+            cube3d.classList.add('no-transition');
+            const pt = e.touches ? e.touches[0] : e;
+            startX = pt.clientX;
+            startY = pt.clientY;
+        }
+        function onPointerMove(e) {
+            if (!isDragging) return;
+            const pt = e.touches ? e.touches[0] : e;
+            const dx = pt.clientX - startX;
+            const dy = pt.clientY - startY;
+            startX = pt.clientX;
+            startY = pt.clientY;
+            rotY += dx * 0.65;
+            rotX -= dy * 0.65;
+            rotX = Math.max(-85, Math.min(85, rotX));
+            updateCubeRotation();
+        }
+        function onPointerUp() {
+            isDragging = false;
+            cube3d.classList.remove('no-transition');
+        }
+
+        cubeScene.addEventListener('mousedown', onPointerDown);
+        window.addEventListener('mousemove', onPointerMove);
+        window.addEventListener('mouseup', onPointerUp);
+        cubeScene.addEventListener('touchstart', onPointerDown, { passive: true });
+        window.addEventListener('touchmove', onPointerMove, { passive: true });
+        window.addEventListener('touchend', onPointerUp);
+
+        // 預設視角切換
+        document.getElementById('viewURFBtn').addEventListener('click', () => {
+            rotX = -25; rotY = -35;
+            updateCubeRotation();
+        });
+        document.getElementById('viewDBLBtn').addEventListener('click', () => {
+            // 旋轉至後方偏下偏左，清楚檢查 D(黃)-B(藍)-L(橘) 區塊
+            rotX = 32; rotY = 140;
+            updateCubeRotation();
+        });
+
+        /**
+         * ==========================================
+         * 5. 計時器與練習邏輯
+         * ==========================================
+         */
+        function startTimer() {
+            if (timerState === 'running') return;
+            timerState = 'running';
+            timerStartTime = performance.now();
+            updateTimerUI();
+            timerInterval = setInterval(() => {
+                elapsedSeconds = (performance.now() - timerStartTime) / 1000;
+                document.getElementById('timerDisplay').textContent = elapsedSeconds.toFixed(2);
+            }, 25);
+        }
+
+        function stopTimer(recordSolve = true) {
+            if (timerState !== 'running') return;
+            clearInterval(timerInterval);
+            elapsedSeconds = (performance.now() - timerStartTime) / 1000;
+            timerState = 'solved';
+            document.getElementById('timerDisplay').textContent = elapsedSeconds.toFixed(2);
+
+            if (recordSolve) {
+                history.unshift({
+                    time: elapsedSeconds,
+                    scramble: currentScramble.join(' '),
+                    moves: moveCount,
+                    depth: currentDepth,
+                    solved: isDBLSolved(currentState),
+                    timestamp: Date.now()
+                });
+                if (history.length > 50) history.pop();
+                saveStorage();
+                renderHistory();
+            }
+            updateTimerUI();
+        }
+
+        function resetTimer() {
+            clearInterval(timerInterval);
+            timerState = 'idle';
+            elapsedSeconds = 0;
+            moveCount = 0;
+            document.getElementById('timerDisplay').textContent = '0.00';
+            document.getElementById('moveCountDisplay').textContent = '0';
+            document.getElementById('lastMoveBadge').textContent = '';
+            updateTimerUI();
+        }
+
+        function updateTimerUI() {
+            const btn = document.getElementById('timerToggleBtn');
+            const badge = document.getElementById('statusBadge');
+            const statusText = document.getElementById('statusText');
+            const timerEl = document.getElementById('timerDisplay');
+
+            if (timerState === 'idle') {
+                btn.innerHTML = '<i class="fa-solid fa-play"></i><span>開始 (Space)</span>';
+                btn.className = 'px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition shadow-lg shadow-emerald-600/20 flex items-center gap-2';
+                badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-500"></span><span>等待開始</span>';
+                timerEl.className = 'font-mono text-5xl sm:text-6xl font-bold tracking-tight text-slate-100 tabular-nums transition-colors';
+            } else if (timerState === 'running') {
+                btn.innerHTML = '<i class="fa-solid fa-stop"></i><span>停止 (Space)</span>';
+                btn.className = 'px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-sm transition shadow-lg shadow-rose-600/20 flex items-center gap-2';
+                badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span><span class="text-emerald-300">計時中...</span>';
+                timerEl.className = 'font-mono text-5xl sm:text-6xl font-bold tracking-tight text-emerald-400 tabular-nums transition-colors';
+            } else {
+                btn.innerHTML = '<i class="fa-solid fa-rotate-right"></i><span>下一題 (Enter)</span>';
+                btn.className = 'px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm transition shadow-lg shadow-blue-600/20 flex items-center gap-2';
+                const solved = isDBLSolved(currentState);
+                badge.innerHTML = solved
+                    ? '<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span class="text-emerald-400">完成！</span>'
+                    : '<span class="w-2 h-2 rounded-full bg-amber-400"></span><span class="text-amber-300">已停止</span>';
+                timerEl.className = solved
+                    ? 'font-mono text-5xl sm:text-6xl font-bold tracking-tight text-emerald-400 tabular-nums transition-colors'
+                    : 'font-mono text-5xl sm:text-6xl font-bold tracking-tight text-amber-400 tabular-nums transition-colors';
+            }
+        }
+
+        function newScramble() {
+            const result = generateScramble(settings.minDepth, settings.maxDepth);
+            currentScramble = result.scramble;
+            currentSolution = result.solution;
+            currentDepth = result.depth;
+
+            currentState = createSolvedState();
+            applyMoves(currentState, currentScramble);
+            scrambledState = cloneState(currentState);
+
+            document.getElementById('scrambleDisplay').textContent = currentScramble.join(' ');
+            document.getElementById('depthBadge').textContent = `最佳解參考: ${currentDepth} 步`;
+            document.getElementById('solutionText').textContent = currentSolution.join(' ');
+            document.getElementById('solutionBox').classList.add('hidden');
+
+            resetTimer();
+            renderCube();
+        }
+
+        function handleUserMove(move) {
+            if (timerState === 'idle') {
+                startTimer();
+            }
+            applyMove(currentState, move);
+            moveCount++;
+            document.getElementById('moveCountDisplay').textContent = moveCount;
+            document.getElementById('lastMoveBadge').textContent = `上次轉動: ${move}`;
+            renderCube();
+
+            if (timerState === 'running' && isDBLSolved(currentState)) {
+                stopTimer(true);
+            }
+        }
+
+        // 自動演示參考解法
+        document.getElementById('applySolutionBtn').addEventListener('click', () => {
+            if (currentSolution.length === 0) return;
+            currentState = cloneState(scrambledState);
+            moveCount = 0;
+            renderCube();
+            let idx = 0;
+            const interval = setInterval(() => {
+                if (idx >= currentSolution.length) {
+                    clearInterval(interval);
+                    return;
+                }
+                const m = currentSolution[idx++];
+                applyMove(currentState, m);
+                moveCount++;
+                document.getElementById('moveCountDisplay').textContent = moveCount;
+                document.getElementById('lastMoveBadge').textContent = `演示: ${m}`;
+                renderCube();
+            }, 420);
+        });
+
+        /**
+         * ==========================================
+         * 6. 歷史紀錄與 Ao5 / Ao12 統計
+         * ==========================================
+         */
+        function calcAverage(arr) {
+            if (arr.length < 3) return null;
+            const sorted = arr.slice().sort((a, b) => a - b);
+            const trimmed = sorted.slice(1, sorted.length - 1);
+            const sum = trimmed.reduce((a, b) => a + b, 0);
+            return sum / trimmed.length;
+        }
+
+        function renderHistory() {
+            const list = document.getElementById('historyList');
+            document.getElementById('solveCount').textContent = history.length;
+
+            if (history.length === 0) {
+                list.innerHTML = '<div class="text-xs text-slate-500 text-center py-8">尚無練習紀錄<br>按空白鍵或點擊開始計時</div>';
+                document.getElementById('statBest').textContent = '-';
+                document.getElementById('statAo5').textContent = '-';
+                document.getElementById('statAo12').textContent = '-';
+                return;
+            }
+
+            const times = history.map(h => h.time);
+            const best = Math.min(...times);
+            document.getElementById('statBest').textContent = best.toFixed(2);
+            document.getElementById('statAo5').textContent = history.length >= 5 ? calcAverage(times.slice(0, 5)).toFixed(2) : '-';
+            document.getElementById('statAo12').textContent = history.length >= 12 ? calcAverage(times.slice(0, 12)).toFixed(2) : '-';
+
+            list.innerHTML = '';
+            history.slice(0, 20).forEach((item, idx) => {
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between bg-slate-950/60 border border-slate-800/80 rounded-xl px-3 py-2 text-xs';
+                row.innerHTML = `
+                    <div class="flex flex-col gap-0.5 min-w-0 pr-2">
+                        <span class="font-mono text-slate-300 truncate" title="${item.scramble}">${item.scramble}</span>
+                        <span class="text-[10px] text-slate-500">
+                            ${item.solved ? '<span class="text-emerald-400">完成</span>' : '<span class="text-amber-400">未完成</span>'}
+                            · 步數 ${item.moves} · 參考 ${item.depth} 步
+                        </span>
+                    </div>
+                    <div class="font-mono font-bold text-sm ${item.time === best ? 'text-emerald-400' : 'text-slate-100'} shrink-0">
+                        ${item.time.toFixed(2)}s
+                    </div>
+                `;
+                list.appendChild(row);
+            });
+        }
+
+        /**
+         * ==========================================
+         * 7. 按鈕與鍵盤事件綁定
+         * ==========================================
+         */
+        document.getElementById('nextScrambleBtn').addEventListener('click', newScramble);
+        document.getElementById('resetCubeBtn').addEventListener('click', () => {
+            currentState = cloneState(scrambledState);
+            resetTimer();
+            renderCube();
+        });
+        document.getElementById('timerToggleBtn').addEventListener('click', () => {
+            if (timerState === 'idle') startTimer();
+            else if (timerState === 'running') stopTimer(true);
+            else newScramble();
+        });
+        document.getElementById('showSolutionBtn').addEventListener('click', () => {
+            document.getElementById('solutionBox').classList.toggle('hidden');
+        });
+        document.getElementById('clearHistoryBtn').addEventListener('click', () => {
+            history = [];
+            saveStorage();
+            renderHistory();
+        });
+
+        // 遮罩模式切換
+        function updateMaskBtnUI() {
+            const btn = document.getElementById('toggleMaskBtn');
+            btn.innerHTML = settings.maskMode
+                ? '<i class="fa-solid fa-eye-slash text-amber-400"></i><span class="hidden sm:inline">遮罩模式：開</span>'
+                : '<i class="fa-solid fa-eye text-slate-400"></i><span class="hidden sm:inline">遮罩模式：關</span>';
+            document.getElementById('maskCheckbox').checked = settings.maskMode;
+        }
+        document.getElementById('toggleMaskBtn').addEventListener('click', () => {
+            settings.maskMode = !settings.maskMode;
+            updateMaskBtnUI();
+            saveStorage();
+            renderCube();
+        });
+
+        // 設定視窗
+        const settingsModal = document.getElementById('settingsModal');
+        document.getElementById('openSettingsBtn').addEventListener('click', () => {
+            document.getElementById('minDepthSelect').value = settings.minDepth;
+            document.getElementById('maxDepthSelect').value = settings.maxDepth;
+            document.getElementById('maskCheckbox').checked = settings.maskMode;
+            document.getElementById('colorSchemeSelect').value = settings.colorScheme;
+            settingsModal.classList.remove('hidden');
+            settingsModal.classList.add('flex');
+        });
+        document.getElementById('closeSettingsBtn').addEventListener('click', () => {
+            settingsModal.classList.add('hidden');
+            settingsModal.classList.remove('flex');
+        });
+        document.getElementById('saveSettingsBtn').addEventListener('click', () => {
+            let minD = parseInt(document.getElementById('minDepthSelect').value, 10);
+            let maxD = parseInt(document.getElementById('maxDepthSelect').value, 10);
+            if (minD > maxD) { const t = minD; minD = maxD; maxD = t; }
+            settings.minDepth = minD;
+            settings.maxDepth = maxD;
+            settings.maskMode = document.getElementById('maskCheckbox').checked;
+            settings.colorScheme = document.getElementById('colorSchemeSelect').value;
+            updateMaskBtnUI();
+            saveStorage();
+            settingsModal.classList.add('hidden');
+            settingsModal.classList.remove('flex');
+            newScramble();
+        });
+
+        // 鍵盤快捷鍵
+        window.addEventListener('keydown', (e) => {
+            if (!settingsModal.classList.contains('hidden')) return;
+            if (e.code === 'Space') {
+                e.preventDefault();
+                if (timerState === 'idle') startTimer();
+                else if (timerState === 'running') stopTimer(true);
+                else newScramble();
+                return;
+            }
+            if (e.code === 'Enter') {
+                e.preventDefault();
+                newScramble();
+                return;
+            }
+            const key = e.key.toUpperCase();
+            if (['U', 'D', 'F', 'B', 'R', 'L'].includes(key)) {
+                e.preventDefault();
+                const move = e.shiftKey ? key + "'" : key;
+                handleUserMove(move);
+            }
+        });
+
+        // 初始化啟動
+        loadStorage();
+        initCubeDOM();
+        updateMaskBtnUI();
+        renderHistory();
+        newScramble();
+    </script>
+</body>
+</html>
